@@ -1,25 +1,30 @@
 import { BadRequestException } from '@nestjs/common';
 import type { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
-import { randomUUID } from 'crypto';
-import { readFile, unlink } from 'fs/promises';
-import { diskStorage } from 'multer';
-import { basename, join } from 'path';
+import { readFile } from 'fs/promises';
+import {
+  apagarArquivos,
+  apagarPelaUrl,
+  armazenarEm,
+  tamanhoMaximoArquivo,
+  tiposDeFoto,
+  urlPublica,
+} from '../upload/arquivos';
 
-// implementacao do upload das imagens da loja (mesmo padrao da foto de perfil)
+// implementacao do upload das imagens da loja (foto de perfil, logo em svg e banner)
 
-// pasta das imagens (fora do git) e o caminho publico usado pelo front
-const pastaLojas = join(process.cwd(), 'uploads', 'lojas');
-export const prefixoUrlLojas = '/uploads/lojas/';
+// as imagens ficam em uploads/lojas
+const subpasta = 'lojas';
 
 // os tres campos do modal: foto de perfil, logo em svg e banner
 export type CampoImagem = 'foto' | 'logo' | 'banner';
 export type ArquivosLoja = Partial<Record<CampoImagem, Express.Multer.File[]>>;
 
-// tipos aceitos em cada campo e a extensao salva (nunca a do nome enviado)
+// tipos aceitos em cada campo
+const tipoSvg = { 'image/svg+xml': '.svg' };
 const tiposPorCampo: Record<CampoImagem, Record<string, string>> = {
-  foto: { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' },
-  logo: { 'image/svg+xml': '.svg' },
-  banner: { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' },
+  foto: tiposDeFoto,
+  logo: tipoSvg,
+  banner: tiposDeFoto,
 };
 
 const mensagemTipo: Record<CampoImagem, string> = {
@@ -35,16 +40,8 @@ export const camposImagem = [
 ];
 
 export const opcoesUploadLoja: MulterOptions = {
-  storage: diskStorage({
-    destination: pastaLojas,
-    // nome aleatorio: nao sobrescreve nada e ignora o nome do computador do usuario
-    filename: (_requisicao, arquivo, callback) => {
-      const extensao =
-        tiposPorCampo[arquivo.fieldname as CampoImagem][arquivo.mimetype];
-      callback(null, `${randomUUID()}${extensao}`);
-    },
-  }),
-  limits: { fileSize: 5 * 1024 * 1024, files: 3 },
+  storage: armazenarEm(subpasta, { ...tiposDeFoto, ...tipoSvg }),
+  limits: { fileSize: tamanhoMaximoArquivo, files: 3 },
   fileFilter: (_requisicao, arquivo, callback) => {
     const campo = arquivo.fieldname as CampoImagem;
     if (!tiposPorCampo[campo]?.[arquivo.mimetype]) {
@@ -61,21 +58,17 @@ export const opcoesUploadLoja: MulterOptions = {
 // caminho salvo no banco para o arquivo enviado em um campo (ou undefined se nao veio)
 export function urlDoArquivo(arquivos: ArquivosLoja, campo: CampoImagem) {
   const arquivo = arquivos[campo]?.[0];
-  return arquivo ? `${prefixoUrlLojas}${arquivo.filename}` : undefined;
+  return arquivo ? urlPublica(subpasta, arquivo) : undefined;
 }
 
 // apaga os arquivos recem enviados (usado quando a requisicao da erro)
 export async function apagarEnviados(arquivos: ArquivosLoja) {
-  const todos = Object.values(arquivos).flat();
-  await Promise.all(
-    todos.map((arquivo) => unlink(arquivo.path).catch(() => undefined)),
-  );
+  await apagarArquivos(Object.values(arquivos).flat());
 }
 
 // apaga uma imagem antiga da loja pelo caminho salvo no banco
 export async function apagarImagem(url?: string | null) {
-  if (!url?.startsWith(prefixoUrlLojas)) return;
-  await unlink(join(pastaLojas, basename(url))).catch(() => undefined);
+  await apagarPelaUrl(url, subpasta);
 }
 
 // svg pode carregar codigo: recusa logo com script, eventos (onclick...) ou links javascript
