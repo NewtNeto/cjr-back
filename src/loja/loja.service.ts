@@ -206,6 +206,12 @@ export class LojaService {
       where: { id, excluidoEm: null },
       select: {
         ...camposLoja,
+        // dono: aparece no "by fulano" e decide quem pode editar a loja
+        membros: {
+          where: { papel: 'DONO' },
+          take: 1,
+          select: { usuario: { select: { id: true, nome: true } } },
+        },
         produtos: {
           where: { excluidoEm: null, status: 'ATIVO' },
           orderBy: { criadoEm: 'desc' },
@@ -215,12 +221,26 @@ export class LojaService {
             slug: true,
             preco: true,
             estoque: true,
+            criadoEm: true,
             // so a primeira foto, para o card
             imagens: {
               orderBy: { ordem: 'asc' },
               take: 1,
               select: { url: true },
             },
+            // so as notas, para ordenar os "melhor avaliados"
+            avaliacoes: { select: { nota: true } },
+          },
+        },
+        // reviews da loja, mais novas primeiro
+        avaliacoes: {
+          orderBy: { criadoEm: 'desc' },
+          select: {
+            id: true,
+            nota: true,
+            comentario: true,
+            criadoEm: true,
+            usuario: { select: { id: true, nome: true, fotoUrl: true } },
           },
         },
       },
