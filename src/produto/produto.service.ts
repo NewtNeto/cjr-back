@@ -33,7 +33,10 @@ export class ProdutoService {
   async findOne(id: number) {
     const produto = await this.prisma.produto.findUnique({
       where: { id },
-      include: includeProduto,
+      include: {
+        ...includeProduto,
+        avaliacoes: { select: { nota: true } },
+      },
     });
 
     if (!produto || produto.excluidoEm) {
