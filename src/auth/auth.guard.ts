@@ -5,7 +5,7 @@ import { PapelUsuario } from '../generated/prisma/client';
 
 // dados guardados dentro do token
 export interface PayloadToken {
-    sub: string; // id do usuário
+    sub: number; // id do usuário
     papel: PapelUsuario;
 }
 
@@ -20,17 +20,25 @@ export class AuthGuard implements CanActivate {
 
     async canActivate(context: ExecutionContext): Promise<boolean> {
         const requisicao = context.switchToHttp().getRequest<RequisicaoAutenticada>();
-        const [tipo, token] = requisicao.headers.authorization?.split(' ') ?? [];
+        const token = requisicao.cookies?.['auth_token'];
 
-        if (tipo !== 'Bearer' || !token) {
+        if (!token) {
             throw new UnauthorizedException('Faça login para continuar.');
         }
 
+        let payload: PayloadToken;
         try {
-            requisicao.usuario = await this.jwtService.verifyAsync<PayloadToken>(token);
+            payload = await this.jwtService.verifyAsync<PayloadToken>(token);
         } catch {
             throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
         }
+
+        // tokens antigos (de quando o id era UUID) guardam o id como texto: pede login de novo
+        if (!Number.isInteger(payload.sub)) {
+            throw new UnauthorizedException('Sessão expirada. Faça login novamente.');
+        }
+
+        requisicao.usuario = payload;
 
         return true;
     }
