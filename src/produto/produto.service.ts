@@ -1,4 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { unlink } from 'fs/promises';
+import { join } from 'path';
 import { PrismaService } from '../database/prisma.service';
 import { CreateProdutoDto } from './dto/create-produto.dto';
 import { UpdateProdutoDto } from './dto/update-produto.dto';
@@ -54,8 +56,40 @@ export class ProdutoService {
   }
 
   async remove(id: number) {
-    return this.prisma.produto.delete({
+    await this.findOne(id);
+
+    await this.prisma.produto.update({
       where: { id },
+      data: { excluidoEm: new Date(), status: 'INATIVO' },
     });
+
+    return { mensagem: 'Produto excluído com sucesso.' };
+  }
+
+  async adicionarImagem(produtoId: number, arquivo: Express.Multer.File, ordem: number) {
+    await this.findOne(produtoId);
+
+    return this.prisma.imagemProduto.create({
+      data: {
+        produtoId,
+        url: `/uploads/produtos/${arquivo.filename}`,
+        ordem,
+      },
+    });
+  }
+
+  async removerImagem(imagemId: number) {
+    const imagem = await this.prisma.imagemProduto.findUnique({
+      where: { id: imagemId },
+    });
+
+    if (!imagem) {
+      throw new NotFoundException('Imagem não encontrada.');
+    }
+
+    await this.prisma.imagemProduto.delete({ where: { id: imagemId } });
+    await unlink(join(process.cwd(), imagem.url)).catch(() => undefined);
+
+    return { mensagem: 'Imagem removida com sucesso.' };
   }
 }
